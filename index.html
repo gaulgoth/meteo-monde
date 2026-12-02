@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Météo & Heure Mondiale</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg-app: #0f172a;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      min-height: 100vh;
+      padding: 20px 16px 96px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 600px;
+      margin: 0 auto 20px;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .refresh-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .refresh-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Liste de cartes empilées */
+    .cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .city-card {
+      position: relative;
+      border-radius: 22px;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, background 0.5s ease;
+    }
+
+    /* Thème JOUR */
+    .city-card.is-day {
+      background: linear-gradient(135deg, #2563eb 0%, #38bdf8 60%, #7dd3fc 100%);
+      color: #ffffff;
+    }
+
+    .city-card.is-day::before {
+      content: "";
+      position: absolute;
+      top: -30px;
+      right: -30px;
+      width: 120px;
+      height: 120px;
+      background: radial-gradient(circle, rgba(253, 224, 71, 0.55) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* Thème NUIT */
+    .city-card.is-night {
+      background: linear-gradient(135deg, #090d16 0%, #1e1b4b 55%, #312e81 100%);
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .city-card.is-night::before {
+      content: "✦   ⋆    ✦";
+      position: absolute;
+      top: 10px;
+      right: 48px;
+      font-size: 0.7rem;
+      letter-spacing: 8px;
+      color: rgba(255, 255, 255, 0.28);
+      pointer-events: none;
+    }
+
+    .card-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 1;
+    }
+
+    .city-name {
+      font-size: 1.3rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .city-country {
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
+
+    .city-time {
+      margin-top: 8px;
+      font-size: 1.55rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .city-date {
+      font-size: 0.78rem;
+      opacity: 0.85;
+      text-transform: capitalize;
+    }
+
+    .card-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 1;
+      padding-right: 18px;
+    }
+
+    .weather-icon {
+      font-size: 2.4rem;
+      line-height: 1;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.2));
+    }
+
+    .temperature {
+      font-size: 2rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .weather-desc {
+      font-size: 0.78rem;
+      opacity: 0.9;
+      text-align: right;
+    }
+
+    /* Bouton supprimer sur la carte */
+    .delete-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.22);
+      color: #ffffff;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 2;
+    }
+
+    .delete-btn:active {
+      background: rgba(239, 68, 68, 0.85);
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      margin-top: 60px;
+      line-height: 1.6;
+    }
+
+    /* Bouton flottant "+" pour ajouter une ville */
+    .fab-add {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: none;
+      background: #38bdf8;
+      color: #0f172a;
+      font-size: 2rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .fab-add:active {
+      transform: scale(0.93);
+    }
+
+    /* Fenêtre d'ajout de ville */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      background: #1e293b;
+      width: 100%;
+      max-width: 600px;
+      border-radius: 24px 24px 0 0;
+      padding: 20px 18px 32px;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h2 {
+      font-size: 1.15rem;
+    }
+
+    .close-modal {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.5rem;
+      cursor: pointer;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .search-results {
+      list-style: none;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .result-item {
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .result-item:active {
+      background: rgba(56, 189, 248, 0.2);
+    }
+
+    .result-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Notification d'annulation après suppression */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 16px;
+      right: 96px;
+      max-width: 480px;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 14px;
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 15;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .toast.show {
+      display: flex;
+    }
+
+    .toast button {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-weight: 700;
+      cursor: pointer;
+      padding-left: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Mes Villes</h1>
+    <button class="refresh-btn" id="refreshBtn" title="Actualiser la météo">↻ Actualiser</button>
+  </header>
+
+  <main class="cards-list" id="cardsList"></main>
+
+  <button class="fab-add" id="openModalBtn" aria-label="Ajouter une ville">+</button>
+
+  <!-- Modale de recherche -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Ajouter une ville</h2>
+        <button class="close-modal" id="closeModalBtn">✕</button>
+      </div>
+      <input
+        type="text"
+        class="search-input"
+        id="citySearchInput"
+        placeholder="Ex : Tokyo, Montréal, Dakar, Sydney..."
+        autocomplete="off"
+      />
+      <ul class="search-results" id="searchResults"></ul>
+    </div>
+  </div>
+
+  <!-- Toast Annuler suppression -->
+  <div class="toast" id="undoToast">
+    <span id="toastMessage">Ville supprimée</span>
+    <button id="undoBtn">Annuler</button>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "world_weather_cities_v1";
+
+    // Villes affichées uniquement lors de la toute première ouverture
+    const DEFAULT_CITIES = [
+      { id: "2988507", name: "Paris", country: "France", lat: 48.8534, lon: 2.3488, timezone: "Europe/Paris" },
+      { id: "1850147", name: "Tokyo", country: "Japon", lat: 35.6895, lon: 139.6917, timezone: "Asia/Tokyo" },
+      { id: "5128581", name: "New York", country: "États-Unis", lat: 40.7143, lon: -74.006, timezone: "America/New_York" }
+    ];
+
+    let cities = loadCities();
+    let weatherCache = {};
+    let lastDeleted = null;
+    let toastTimeout = null;
+    let searchTimeout = null;
+
+    function loadCities() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === null) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CITIES));
+        return [...DEFAULT_CITIES];
+      }
+      try {
+        return JSON.parse(saved);
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCities() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cities));
+    }
+
+    // Associe le code météo Open-Meteo à une icône adaptée (jour/nuit) et un libellé
+    function getWeatherDetails(code, isDay) {
+      if (code === 0) {
+        return { icon: isDay ? "☀️" : "🌙", label: isDay ? "Ciel dégagé" : "Nuit claire" };
+      }
+      if (code === 1 || code === 2) {
+        return { icon: isDay ? "⛅" : "☁️", label: "Partiellement nuageux" };
+      }
+      if (code === 3) {
+        return { icon: "☁️", label: "Couvert" };
+      }
+      if (code === 45 || code === 48) {
+        return { icon: "🌫️", label: "Brouillard" };
+      }
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+        return { icon: "🌧️", label: "Pluie" };
+      }
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+        return { icon: "❄️", label: "Neige" };
+      }
+      if (code >= 95) {
+        return { icon: "⛈️", label: "Orage" };
+      }
+      return { icon: isDay ? "🌤️" : "🌙", label: "Variable" };
+    }
+
+    // Calcule l'heure et la date locales selon le fuseau horaire de la ville
+    function getLocalDateTime(timezone) {
+      try {
+        const now = new Date();
+        const timeStr = new Intl.DateTimeFormat("fr-FR", {
+          timeZone: timezone,
+          hour: "2-digit",
+          minute: "2-digit"
+        }).format(now);
+
+        const dateStr = new Intl.DateTimeFormat("fr-FR", {
+          timeZone: timezone,
+          weekday: "short",
+          day: "numeric",
+          month: "short"
+        }).format(now);
+
+        return { timeStr, dateStr };
+      } catch {
+        return { timeStr: "--:--", dateStr: "" };
+      }
+    }
+
+    // Détermine si c'est le jour ou la nuit (via API ou fallback sur l'heure locale)
+    function determineIsDay(city) {
+      const w = weatherCache[city.id];
+      if (w && typeof w.isDay === "number") {
+        return w.isDay === 1;
+      }
+      try {
+        const hour = parseInt(
+          new Intl.DateTimeFormat("en-GB", { timeZone: city.timezone, hour: "2-digit", hour12: false }).format(new Date()),
+          10
+        );
+        return hour >= 7 && hour < 20;
+      } catch {
+        return true;
+      }
+    }
+
+    async function fetchWeatherForCity(city) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,is_day,weather_code&timezone=auto`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.current) {
+          weatherCache[city.id] = {
+            temp: Math.round(data.current.temperature_2m),
+            isDay: data.current.is_day,
+            code: data.current.weather_code
+          };
+          if (data.timezone && !city.timezone) {
+            city.timezone = data.timezone;
+            saveCities();
+          }
+        }
+      } catch (err) {
+        console.error("Erreur météo pour", city.name, err);
+      }
+    }
+
+    async function refreshAllWeather() {
+      const btn = document.getElementById("refreshBtn");
+      btn.textContent = "↻ ...";
+      await Promise.all(cities.map(fetchWeatherForCity));
+      renderCards();
+      btn.textContent = "↻ Actualiser";
+    }
+
+    function renderCards() {
+      const container = document.getElementById("cardsList");
+      if (cities.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <p>Aucune ville enregistrée.</p>
+            <p>Appuie sur le bouton <strong>+</strong> en bas à droite pour ajouter ta première ville.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = cities
+        .map((city) => {
+          const isDay = determineIsDay(city);
+          const { timeStr, dateStr } = getLocalDateTime(city.timezone);
+          const w = weatherCache[city.id];
+          const tempDisplay = w ? `${w.temp}°C` : "--°C";
+          const weatherInfo = w ? getWeatherDetails(w.code, isDay) : { icon: isDay ? "🌤️" : "🌙", label: "Chargement..." };
+
+          return `
+            <article class="city-card ${isDay ? "is-day" : "is-night"}" data-id="${city.id}">
+              <button class="delete-btn" onclick="deleteCity('${city.id}')" aria-label="Supprimer ${city.name}">✕</button>
+              <div class="card-left">
+                <div class="city-name">${city.name}</div>
+                <div class="city-country">${city.country || ""}</div>
+                <div class="city-time" data-tz="${city.timezone}">${timeStr}</div>
+                <div class="city-date">${dateStr}</div>
+              </div>
+              <div class="card-right">
+                <div class="weather-icon">${weatherInfo.icon}</div>
+                <div class="temperature">${tempDisplay}</div>
+                <div class="weather-desc">${weatherInfo.label}</div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    // Met à jour l'heure affichée chaque seconde sans recharger toute la page
+    function updateClocksOnly() {
+      document.querySelectorAll(".city-time").forEach((el) => {
+        const tz = el.getAttribute("data-tz");
+        if (tz) {
+          el.textContent = getLocalDateTime(tz).timeStr;
+        }
+      });
+    }
+
+    function deleteCity(id) {
+      const index = cities.findIndex((c) => String(c.id) === String(id));
+      if (index === -1) return;
+      const [removed] = cities.splice(index, 1);
+      lastDeleted = { city: removed, index };
+      saveCities();
+      renderCards();
+      showToast(`${removed.name} supprimée`);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("undoToast");
+      document.getElementById("toastMessage").textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove("show");
+        lastDeleted = null;
+      }, 4500);
+    }
+
+    document.getElementById("undoBtn").addEventListener("click", () => {
+      if (!lastDeleted) return;
+      cities.splice(lastDeleted.index, 0, lastDeleted.city);
+      saveCities();
+      renderCards();
+      document.getElementById("undoToast").classList.remove("show");
+      lastDeleted = null;
+    });
+
+    // Gestion de la modale de recherche
+    const modal = document.getElementById("modalBackdrop");
+    const searchInput = document.getElementById("citySearchInput");
+    const resultsList = document.getElementById("searchResults");
+
+    document.getElementById("openModalBtn").addEventListener("click", () => {
+      modal.classList.add("open");
+      searchInput.value = "";
+      resultsList.innerHTML = "";
+      setTimeout(() => searchInput.focus(), 100);
+    });
+
+    document.getElementById("closeModalBtn").addEventListener("click", () => {
+      modal.classList.remove("open");
+    });
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.remove("open");
+    });
+
+    searchInput.addEventListener("input", (e) => {
+      const query = e.target.value.trim();
+      clearTimeout(searchTimeout);
+      if (query.length < 2) {
+        resultsList.innerHTML = "";
+        return;
+      }
+      searchTimeout = setTimeout(() => searchCitiesAPI(query), 300);
+    });
+
+    async function searchCitiesAPI(query) {
+      resultsList.innerHTML = `<li class="result-item">Recherche...</li>`;
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=fr&format=json`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.results || data.results.length === 0) {
+          resultsList.innerHTML = `<li class="result-item">Aucune ville trouvée</li>`;
+          return;
+        }
+        resultsList.innerHTML = data.results
+          .map((item) => {
+            const sub = [item.admin1, item.country].filter(Boolean).join(", ");
+            const payload = encodeURIComponent(
+              JSON.stringify({
+                id: String(item.id),
+                name: item.name,
+                country: item.country || "",
+                lat: item.latitude,
+                lon: item.longitude,
+                timezone: item.timezone || "UTC"
+              })
+            ).replace(/'/g, "%27");
+            return `
+              <li class="result-item" onclick="addCityFromEncoded('${payload}')">
+                <div>
+                  <strong>${item.name}</strong>
+                  <div class="result-sub">${sub}</div>
+                </div>
+                <span>+ Ajouter</span>
+              </li>
+            `;
+          })
+          .join("");
+      } catch {
+        resultsList.innerHTML = `<li class="result-item">Erreur de connexion</li>`;
+      }
+    }
+
+    async function addCityFromEncoded(encoded) {
+      const city = JSON.parse(decodeURIComponent(encoded));
+      modal.classList.remove("open");
+
+      // Évite les doublons
+      if (!cities.some((c) => String(c.id) === String(city.id))) {
+        cities.push(city);
+        saveCities();
+        renderCards();
+        await fetchWeatherForCity(city);
+        renderCards();
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", refreshAllWeather);
+
+    // Enregistrement du Service Worker pour l'installation sur Android
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // Lancement initial
+    renderCards();
+    refreshAllWeather();
+    setInterval(updateClocksOnly, 1000);
+    setInterval(refreshAllWeather, 10 * 60 * 1000); // Actualisation météo toutes les 10 min
+  </script>
+</body>
+</html>
