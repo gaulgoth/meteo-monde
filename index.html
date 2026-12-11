@@ -43,7 +43,13 @@
       letter-spacing: -0.02em;
     }
 
-    .refresh-btn {
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .refresh-btn, .backup-btn {
       background: rgba(255, 255, 255, 0.1);
       border: none;
       color: var(--text-main);
@@ -56,7 +62,7 @@
       gap: 6px;
     }
 
-    .refresh-btn:active {
+    .refresh-btn:active, .backup-btn:active {
       transform: scale(0.96);
     }
 
@@ -78,7 +84,30 @@
       align-items: center;
       overflow: hidden;
       box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
-      transition: transform 0.2s ease, background 0.5s ease;
+      transition: transform 0.2s ease, background 0.5s ease, box-shadow 0.2s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+      cursor: grab;
+    }
+
+    /* Carte en cours de déplacement */
+    .city-card.is-dragging {
+      position: fixed;
+      z-index: 100;
+      margin: 0;
+      transform: scale(1.03);
+      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.65);
+      cursor: grabbing;
+      transition: none;
+      pointer-events: none;
+    }
+
+    /* Emplacement cible en pointillés */
+    .drop-placeholder {
+      border-radius: 22px;
+      border: 2px dashed rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.08);
     }
 
     /* Thème JOUR */
@@ -231,7 +260,7 @@
       transform: scale(0.93);
     }
 
-    /* Fenêtre d'ajout de ville */
+    /* Fenêtres modales */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -253,7 +282,8 @@
       max-width: 600px;
       border-radius: 24px 24px 0 0;
       padding: 20px 18px 32px;
-      max-height: 82vh;
+      max-height: 85vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -277,7 +307,7 @@
       cursor: pointer;
     }
 
-    .search-input {
+    .search-input, .backup-textarea {
       width: 100%;
       padding: 14px 16px;
       border-radius: 14px;
@@ -288,7 +318,14 @@
       outline: none;
     }
 
-    .search-input:focus {
+    .backup-textarea {
+      font-family: monospace;
+      font-size: 0.8rem;
+      min-height: 84px;
+      resize: none;
+    }
+
+    .search-input:focus, .backup-textarea:focus {
       border-color: var(--accent);
     }
 
@@ -319,7 +356,48 @@
       color: var(--text-muted);
     }
 
-    /* Notification d'annulation après suppression */
+    /* Boutons de sauvegarde / restauration */
+    .backup-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .backup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .action-btn {
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .action-btn.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+    }
+
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.1);
+      margin: 4px 0;
+    }
+
+    /* Notification */
     .toast {
       position: fixed;
       bottom: 24px;
@@ -334,7 +412,7 @@
       display: none;
       justify-content: space-between;
       align-items: center;
-      z-index: 15;
+      z-index: 30;
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
     }
 
@@ -356,7 +434,10 @@
 
   <header>
     <h1>Mes Villes</h1>
-    <button class="refresh-btn" id="refreshBtn" title="Actualiser la météo">↻ Actualiser</button>
+    <div class="header-actions">
+      <button class="backup-btn" id="openBackupBtn" title="Sauvegarder ou restaurer la liste">💾</button>
+      <button class="refresh-btn" id="refreshBtn" title="Actualiser la météo">↻ Actualiser</button>
+    </div>
   </header>
 
   <main class="cards-list" id="cardsList"></main>
@@ -381,7 +462,38 @@
     </div>
   </div>
 
-  <!-- Toast Annuler suppression -->
+  <!-- Modale Sauvegarde & Restauration -->
+  <div class="modal-backdrop" id="backupBackdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Sauvegarde & Restauration</h2>
+        <button class="close-modal" id="closeBackupBtn">✕</button>
+      </div>
+      <p class="backup-desc">
+        Conserve une copie de tes villes et de leur ordre d'affichage pour les retrouver même après un nettoyage complet de Chrome.
+      </p>
+      <div class="backup-grid">
+        <button type="button" class="action-btn primary" id="downloadBackupBtn">📥 Fichier .json</button>
+        <button type="button" class="action-btn" id="copyBackupBtn">📋 Copier le code</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <p class="backup-desc">
+        <strong>Restaurer :</strong> importe ton fichier <code>mes-villes.json</code> ou colle ton code de sauvegarde ci-dessous.
+      </p>
+      <input type="file" id="importFileInput" accept=".json,application/json" style="display: none;" />
+      <button type="button" class="action-btn" id="triggerFileImportBtn">📂 Importer un fichier .json</button>
+      <textarea
+        class="backup-textarea"
+        id="restoreTextInput"
+        placeholder="Ou colle ici le code copié précédemment..."
+      ></textarea>
+      <button type="button" class="action-btn primary" id="applyRestoreTextBtn">Valider le code collé</button>
+    </div>
+  </div>
+
+  <!-- Toast notification / Annuler -->
   <div class="toast" id="undoToast">
     <span id="toastMessage">Ville supprimée</span>
     <button id="undoBtn">Annuler</button>
@@ -402,6 +514,11 @@
     let lastDeleted = null;
     let toastTimeout = null;
     let searchTimeout = null;
+
+    // Demande au téléphone de protéger la mémoire contre les nettoyages automatiques
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
 
     function loadCities() {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -553,9 +670,136 @@
           `;
         })
         .join("");
+
+      setupDragAndDrop();
     }
 
-    // Met à jour l'heure affichée chaque seconde sans recharger toute la page
+    // --- RÉORGANISATION PAR APPUI MAINTENU ET GLISSER-DÉPOSER ---
+    function setupDragAndDrop() {
+      const container = document.getElementById("cardsList");
+      const cards = container.querySelectorAll(".city-card");
+
+      cards.forEach((card) => {
+        let pressTimer = null;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let offsetY = 0;
+        let placeholder = null;
+
+        const getPoint = (e) => (e.touches && e.touches.length ? e.touches[0] : e);
+
+        const beginDrag = () => {
+          if (cities.length < 2) return;
+          isDragging = true;
+
+          if (navigator.vibrate) {
+            navigator.vibrate(35);
+          }
+
+          const rect = card.getBoundingClientRect();
+          offsetY = startY - rect.top;
+
+          placeholder = document.createElement("div");
+          placeholder.className = "drop-placeholder";
+          placeholder.style.height = rect.height + "px";
+
+          card.parentNode.insertBefore(placeholder, card);
+
+          card.style.width = rect.width + "px";
+          card.style.left = rect.left + "px";
+          card.style.top = rect.top + "px";
+          card.classList.add("is-dragging");
+        };
+
+        const onPointerDown = (e) => {
+          if (e.target.closest(".delete-btn")) return;
+          if (e.type === "mousedown" && e.button !== 0) return;
+
+          const pt = getPoint(e);
+          startX = pt.clientX;
+          startY = pt.clientY;
+
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(beginDrag, 260);
+        };
+
+        const onPointerMove = (e) => {
+          if (!pressTimer && !isDragging) return;
+          const pt = getPoint(e);
+
+          if (!isDragging) {
+            if (Math.abs(pt.clientY - startY) > 10 || Math.abs(pt.clientX - startX) > 10) {
+              clearTimeout(pressTimer);
+              pressTimer = null;
+            }
+            return;
+          }
+
+          if (e.cancelable) e.preventDefault();
+
+          const currentY = pt.clientY;
+          card.style.top = (currentY - offsetY) + "px";
+
+          const siblings = [...container.querySelectorAll(".city-card:not(.is-dragging)")];
+          const nextCard = siblings.find((sib) => {
+            const box = sib.getBoundingClientRect();
+            return currentY < box.top + box.height / 2;
+          });
+
+          if (nextCard) {
+            container.insertBefore(placeholder, nextCard);
+          } else {
+            container.appendChild(placeholder);
+          }
+        };
+
+        const onPointerEnd = () => {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+
+          if (!isDragging) return;
+          isDragging = false;
+
+          card.classList.remove("is-dragging");
+          card.style.width = "";
+          card.style.left = "";
+          card.style.top = "";
+
+          if (placeholder && placeholder.parentNode) {
+            placeholder.parentNode.insertBefore(card, placeholder);
+            placeholder.remove();
+          }
+          placeholder = null;
+
+          const orderedIds = [...container.querySelectorAll(".city-card")].map((el) =>
+            el.getAttribute("data-id")
+          );
+          cities = orderedIds
+            .map((id) => cities.find((c) => String(c.id) === String(id)))
+            .filter(Boolean);
+          saveCities();
+        };
+
+        card.addEventListener("touchstart", onPointerDown, { passive: true });
+        card.addEventListener("touchmove", onPointerMove, { passive: false });
+        card.addEventListener("touchend", onPointerEnd);
+        card.addEventListener("touchcancel", onPointerEnd);
+
+        card.addEventListener("mousedown", (e) => {
+          onPointerDown(e);
+          const mouseMove = (ev) => onPointerMove(ev);
+          const mouseUp = () => {
+            onPointerEnd();
+            window.removeEventListener("mousemove", mouseMove);
+            window.removeEventListener("mouseup", mouseUp);
+          };
+          window.addEventListener("mousemove", mouseMove);
+          window.addEventListener("mouseup", mouseUp);
+        });
+      });
+    }
+
     function updateClocksOnly() {
       document.querySelectorAll(".city-time").forEach((el) => {
         const tz = el.getAttribute("data-tz");
@@ -572,12 +816,14 @@
       lastDeleted = { city: removed, index };
       saveCities();
       renderCards();
-      showToast(`${removed.name} supprimée`);
+      showToast(`${removed.name} supprimée`, true);
     }
 
-    function showToast(msg) {
+    function showToast(msg, showUndo = false) {
       const toast = document.getElementById("undoToast");
+      const undoBtn = document.getElementById("undoBtn");
       document.getElementById("toastMessage").textContent = msg;
+      undoBtn.style.display = showUndo ? "inline-block" : "none";
       toast.classList.add("show");
       clearTimeout(toastTimeout);
       toastTimeout = setTimeout(() => {
@@ -595,7 +841,7 @@
       lastDeleted = null;
     });
 
-    // Gestion de la modale de recherche
+    // --- MODALE DE RECHERCHE ---
     const modal = document.getElementById("modalBackdrop");
     const searchInput = document.getElementById("citySearchInput");
     const resultsList = document.getElementById("searchResults");
@@ -668,13 +914,104 @@
       const city = JSON.parse(decodeURIComponent(encoded));
       modal.classList.remove("open");
 
-      // Évite les doublons
       if (!cities.some((c) => String(c.id) === String(city.id))) {
         cities.push(city);
         saveCities();
         renderCards();
         await fetchWeatherForCity(city);
         renderCards();
+      }
+    }
+
+    // --- MODALE SAUVEGARDE & RESTAURATION ---
+    const backupModal = document.getElementById("backupBackdrop");
+    const restoreTextInput = document.getElementById("restoreTextInput");
+
+    document.getElementById("openBackupBtn").addEventListener("click", () => {
+      restoreTextInput.value = "";
+      backupModal.classList.add("open");
+    });
+
+    document.getElementById("closeBackupBtn").addEventListener("click", () => {
+      backupModal.classList.remove("open");
+    });
+
+    backupModal.addEventListener("click", (e) => {
+      if (e.target === backupModal) backupModal.classList.remove("open");
+    });
+
+    // Exporter en fichier mes-villes.json
+    document.getElementById("downloadBackupBtn").addEventListener("click", () => {
+      const dataStr = JSON.stringify(cities, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "mes-villes.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Fichier mes-villes.json téléchargé", false);
+    });
+
+    // Copier le code de sauvegarde dans le presse-papiers
+    document.getElementById("copyBackupBtn").addEventListener("click", async () => {
+      const dataStr = JSON.stringify(cities);
+      try {
+        await navigator.clipboard.writeText(dataStr);
+        showToast("Code de sauvegarde copié !", false);
+      } catch {
+        restoreTextInput.value = dataStr;
+        restoreTextInput.select();
+        showToast("Sélectionne et copie le texte ci-dessous", false);
+      }
+    });
+
+    // Importer depuis un fichier .json
+    document.getElementById("triggerFileImportBtn").addEventListener("click", () => {
+      document.getElementById("importFileInput").click();
+    });
+
+    document.getElementById("importFileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        applyRestoredData(ev.target.result);
+        e.target.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    // Importer depuis le texte collé
+    document.getElementById("applyRestoreTextBtn").addEventListener("click", () => {
+      const raw = restoreTextInput.value.trim();
+      if (!raw) return;
+      applyRestoredData(raw);
+    });
+
+    async function applyRestoredData(rawJson) {
+      try {
+        const parsed = JSON.parse(rawJson);
+        if (!Array.isArray(parsed) || !parsed.every((c) => c && c.name && typeof c.lat === "number" && typeof c.lon === "number")) {
+          throw new Error("Format invalide");
+        }
+        cities = parsed.map((c, idx) => ({
+          id: String(c.id || Date.now() + idx),
+          name: String(c.name),
+          country: String(c.country || ""),
+          lat: Number(c.lat),
+          lon: Number(c.lon),
+          timezone: String(c.timezone || "UTC")
+        }));
+        saveCities();
+        backupModal.classList.remove("open");
+        renderCards();
+        showToast(`${cities.length} ville(s) restaurée(s) !`, false);
+        await refreshAllWeather();
+      } catch {
+        showToast("Code ou fichier invalide", false);
       }
     }
 
@@ -689,7 +1026,7 @@
     renderCards();
     refreshAllWeather();
     setInterval(updateClocksOnly, 1000);
-    setInterval(refreshAllWeather, 10 * 60 * 1000); // Actualisation météo toutes les 10 min
+    setInterval(refreshAllWeather, 10 * 60 * 1000);
   </script>
 </body>
 </html>
