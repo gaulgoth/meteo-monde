@@ -307,7 +307,7 @@
       cursor: pointer;
     }
 
-    .search-input, .backup-textarea {
+    .search-input {
       width: 100%;
       padding: 14px 16px;
       border-radius: 14px;
@@ -318,14 +318,7 @@
       outline: none;
     }
 
-    .backup-textarea {
-      font-family: monospace;
-      font-size: 0.8rem;
-      min-height: 84px;
-      resize: none;
-    }
-
-    .search-input:focus, .backup-textarea:focus {
+    .search-input:focus {
       border-color: var(--accent);
     }
 
@@ -363,19 +356,14 @@
       line-height: 1.45;
     }
 
-    .backup-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
     .action-btn {
+      width: 100%;
       padding: 13px 14px;
       border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.07);
       color: var(--text-main);
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
@@ -472,24 +460,15 @@
       <p class="backup-desc">
         Conserve une copie de tes villes et de leur ordre d'affichage pour les retrouver même après un nettoyage complet de Chrome.
       </p>
-      <div class="backup-grid">
-        <button type="button" class="action-btn primary" id="downloadBackupBtn">📥 Fichier .json</button>
-        <button type="button" class="action-btn" id="copyBackupBtn">📋 Copier le code</button>
-      </div>
+      <button type="button" class="action-btn primary" id="downloadBackupBtn">📥 Exporter mes villes (.json)</button>
 
       <div class="divider"></div>
 
       <p class="backup-desc">
-        <strong>Restaurer :</strong> importe ton fichier <code>mes-villes.json</code> ou colle ton code de sauvegarde ci-dessous.
+        <strong>Restaurer :</strong> importe ton fichier <code>mes-villes.json</code> pour récupérer instantanément ta liste et l'ordre de tes cartes.
       </p>
       <input type="file" id="importFileInput" accept=".json,application/json" style="display: none;" />
-      <button type="button" class="action-btn" id="triggerFileImportBtn">📂 Importer un fichier .json</button>
-      <textarea
-        class="backup-textarea"
-        id="restoreTextInput"
-        placeholder="Ou colle ici le code copié précédemment..."
-      ></textarea>
-      <button type="button" class="action-btn primary" id="applyRestoreTextBtn">Valider le code collé</button>
+      <button type="button" class="action-btn" id="triggerFileImportBtn">📂 Importer un fichier (.json)</button>
     </div>
   </div>
 
@@ -925,10 +904,8 @@
 
     // --- MODALE SAUVEGARDE & RESTAURATION ---
     const backupModal = document.getElementById("backupBackdrop");
-    const restoreTextInput = document.getElementById("restoreTextInput");
 
     document.getElementById("openBackupBtn").addEventListener("click", () => {
-      restoreTextInput.value = "";
       backupModal.classList.add("open");
     });
 
@@ -955,19 +932,6 @@
       showToast("Fichier mes-villes.json téléchargé", false);
     });
 
-    // Copier le code de sauvegarde dans le presse-papiers
-    document.getElementById("copyBackupBtn").addEventListener("click", async () => {
-      const dataStr = JSON.stringify(cities);
-      try {
-        await navigator.clipboard.writeText(dataStr);
-        showToast("Code de sauvegarde copié !", false);
-      } catch {
-        restoreTextInput.value = dataStr;
-        restoreTextInput.select();
-        showToast("Sélectionne et copie le texte ci-dessous", false);
-      }
-    });
-
     // Importer depuis un fichier .json
     document.getElementById("triggerFileImportBtn").addEventListener("click", () => {
       document.getElementById("importFileInput").click();
@@ -982,13 +946,6 @@
         e.target.value = "";
       };
       reader.readAsText(file);
-    });
-
-    // Importer depuis le texte collé
-    document.getElementById("applyRestoreTextBtn").addEventListener("click", () => {
-      const raw = restoreTextInput.value.trim();
-      if (!raw) return;
-      applyRestoredData(raw);
     });
 
     async function applyRestoredData(rawJson) {
@@ -1011,7 +968,7 @@
         showToast(`${cities.length} ville(s) restaurée(s) !`, false);
         await refreshAllWeather();
       } catch {
-        showToast("Code ou fichier invalide", false);
+        showToast("Fichier de sauvegarde invalide", false);
       }
     }
 
